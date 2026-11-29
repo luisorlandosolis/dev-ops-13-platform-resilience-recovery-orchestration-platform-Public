@@ -1,0 +1,37 @@
+# Secrets and credentials
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*.pfx
+*.kubeconfig
+*credentials*
+
+# Ansible / Vault
+*.vault
+vault-password*
+.vault_pass*
+
+# Terraform
+*.tfstate
+*.tfstate.*
+.terraform/
+
+# Local/runtime artifacts
+*.log
+*.tmp
+*.swp
+.DS_Store
+__pycache__/
+*.pyc
+
+# IDE
+.vscode/
+.idea/
+
+# Explicit local secret material
+secrets.local/
+*.secret
+*.secrets
+secret-values*

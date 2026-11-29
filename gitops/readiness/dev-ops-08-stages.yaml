@@ -1,0 +1,135 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dev-ops-08-data-windowsimagebackup-l1-source
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: dev-ops-13
+    dev-ops-13/domain: dev-ops-08-data
+    dev-ops-13/asset: windowsimagebackup
+    dev-ops-13/stage: l1_source
+data:
+  state: PASS
+  host: '10'
+  target: F:\BackupReplication
+  overall_readiness: RECOVERABLE
+  evaluated_at_utc: '2026-11-29T01:06:34.359318+00:00'
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dev-ops-08-data-windowsimagebackup-l2-replication
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: dev-ops-13
+    dev-ops-13/domain: dev-ops-08-data
+    dev-ops-13/asset: windowsimagebackup
+    dev-ops-13/stage: l2_replication
+data:
+  state: PASS
+  host: '20'
+  target: /srv/storage/WindowsImageBackup
+  overall_readiness: RECOVERABLE
+  evaluated_at_utc: '2026-11-29T01:06:34.359318+00:00'
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dev-ops-08-data-windowsimagebackup-l3-archive
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: dev-ops-13
+    dev-ops-13/domain: dev-ops-08-data
+    dev-ops-13/asset: windowsimagebackup
+    dev-ops-13/stage: l3_archive
+data:
+  state: PASS
+  host: '30'
+  target: F:\Archive\WindowsImageBackup
+  overall_readiness: RECOVERABLE
+  evaluated_at_utc: '2026-11-29T01:06:34.359318+00:00'
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dev-ops-08-data-windowsimagebackup-l4-offsite
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: dev-ops-13
+    dev-ops-13/domain: dev-ops-08-data
+    dev-ops-13/asset: windowsimagebackup
+    dev-ops-13/stage: l4_offsite
+data:
+  state: PASS
+  host: '30'
+  target: CloudOffsite
+  overall_readiness: RECOVERABLE
+  evaluated_at_utc: '2026-11-29T01:06:34.359318+00:00'
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dev-ops-08-data-proxmox-l1-source
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: dev-ops-13
+    dev-ops-13/domain: dev-ops-08-data
+    dev-ops-13/asset: proxmox
+    dev-ops-13/stage: l1_source
+data:
+  state: PASS
+  host: '10'
+  target: Drive A (10)
+  overall_readiness: RECOVERABLE
+  evaluated_at_utc: '2026-11-29T01:06:34.359318+00:00'
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dev-ops-08-data-proxmox-l2-replication
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: dev-ops-13
+    dev-ops-13/domain: dev-ops-08-data
+    dev-ops-13/asset: proxmox
+    dev-ops-13/stage: l2_replication
+data:
+  state: PASS
+  host: '20'
+  target: /srv/storage
+  overall_readiness: RECOVERABLE
+  evaluated_at_utc: '2026-11-29T01:06:34.359318+00:00'
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dev-ops-08-data-proxmox-l3-archive
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: dev-ops-13
+    dev-ops-13/domain: dev-ops-08-data
+    dev-ops-13/asset: proxmox
+    dev-ops-13/stage: l3_archive
+data:
+  state: PASS
+  host: '30'
+  target: F:\Archive
+  overall_readiness: RECOVERABLE
+  evaluated_at_utc: '2026-11-29T01:06:34.359318+00:00'
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: dev-ops-08-data-proxmox-l4-offsite
+  namespace: argocd
+  labels:
+    app.kubernetes.io/part-of: dev-ops-13
+    dev-ops-13/domain: dev-ops-08-data
+    dev-ops-13/asset: proxmox
+    dev-ops-13/stage: l4_offsite
+data:
+  state: PASS
+  host: '30'
+  target: CloudOffsite
+  overall_readiness: RECOVERABLE
+  evaluated_at_utc: '2026-11-29T01:06:34.359318+00:00'

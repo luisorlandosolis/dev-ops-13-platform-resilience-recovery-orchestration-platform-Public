@@ -1,0 +1,65 @@
+domain: dev-ops-08-data
+domain_type: data-resilience
+owner: Dev-Ops-08
+description: Multi-OS Hybrid Data Resilience & Preventive Disaster Recovery Chain
+
+states:
+  - PASS
+  - DRIFT
+  - FAILED
+  - UNKNOWN
+
+dependency_order:
+  - l1_source
+  - l2_replication
+  - l3_archive
+  - l4_offsite
+
+assets:
+  windowsimagebackup:
+    description: Windows Image Backup Recovery Chain
+    max_age_hours: 192
+    l1_source:
+      role: source
+      host: "10"
+      path: "F:\\BackupReplication"
+      repair_action: "Verify Windows Backup & re-run BackupReplication.ps1 on 10"
+    l2_replication:
+      role: replication
+      host: "20"
+      path: "/srv/storage/WindowsImageBackup"
+      repair_action: "Verify /mnt/backupreplication mount & run windowsimagebackup-sync.sh on 20"
+    l3_archive:
+      role: archive
+      host: "30"
+      path: "F:\\Archive\\WindowsImageBackup"
+      repair_action: "Verify //30/Archive SMB mount & run windowsimagebackup-archive.sh on 20"
+    l4_offsite:
+      role: offsite
+      host: "30"
+      provider: "CloudOffsite"
+      repair_action: "Inspect offsite-sync-svc on 30 and verify cloud sync schedule"
+
+  proxmox:
+    description: Proxmox Backup Recovery Chain
+    max_age_hours: 192
+    l1_source:
+      role: source
+      host: "10"
+      path: "Drive A (10)"
+      repair_action: "Inspect Proxmox backup task logs and Drive A capacity on 10"
+    l2_replication:
+      role: replication
+      host: "20"
+      path: "/srv/storage"
+      repair_action: "Verify Drive A mount on 20 and run tier-sync.sh"
+    l3_archive:
+      role: archive
+      host: "30"
+      path: "F:\\Archive"
+      repair_action: "Verify //30/Archive mount on 20 and run raid-to-archive-sync.sh"
+    l4_offsite:
+      role: offsite
+      host: "30"
+      provider: "CloudOffsite"
+      repair_action: "Inspect offsite-sync-svc on 30 and verify cloud sync schedule"

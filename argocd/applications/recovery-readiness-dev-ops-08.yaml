@@ -1,0 +1,22 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  labels:
+    app.kubernetes.io/part-of: dev-ops-13
+    dev-ops-13/domain: dev-ops-08-data
+  name: recovery-readiness-dev-ops-08
+  namespace: argocd
+spec:
+  destination:
+    namespace: argocd
+    server: https://kubernetes.default.svc
+  project: default
+  source:
+    path: gitops/readiness
+    repoURL: git@github.com:example-org/dev-ops-13-platform-resilience-recovery-orchestration-platform.git
+    targetRevision: HEAD
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: false
+
