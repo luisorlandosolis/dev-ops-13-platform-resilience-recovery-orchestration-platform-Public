@@ -1,5 +1,8 @@
 # Dev-Ops-13: Platform Resilience & Recovery Orchestration Platform
 
+![Python](https://img.shields.io/badge/Python-3.x-3776AB?logo=python&logoColor=white) ![Prometheus](https://img.shields.io/badge/Prometheus-Metrics-E6522C?logo=prometheus&logoColor=white) ![Grafana](https://img.shields.io/badge/Grafana-Dashboards-F46800?logo=grafana&logoColor=white) ![OpenTelemetry](https://img.shields.io/badge/OpenTelemetry-OTLP-425CC7?logo=opentelemetry&logoColor=white) ![Kubernetes](https://img.shields.io/badge/Kubernetes-Control%20Plane-326CE5?logo=kubernetes&logoColor=white) ![ArgoCD](https://img.shields.io/badge/ArgoCD-GitOps-EF7B4D?logo=argo&logoColor=white) ![Keycloak](https://img.shields.io/badge/Keycloak-OIDC%2FSAML-4D4D4D?logo=keycloak&logoColor=white) ![Active Directory](https://img.shields.io/badge/Active%20Directory-LDAP%2FDNS-0078D6?logo=windows&logoColor=white) ![Proxmox](https://img.shields.io/badge/Proxmox-VE-E57000?logo=proxmox&logoColor=white)
+
+
     +-----------------------------------+     L1-L4 Checks & Probes     +---------------------------------------+
     |        Orchestration Host         | ------------------------------> | Data, Governance, Identity & Weather  |
     | (evaluator.py, 15m systemd timer) |                                 | (Source, Replication, Archive, K8s,  |
@@ -54,3 +57,17 @@
   - Executive readiness dashboard: Top-level KPIs (5 domains, 6 assets, 24 stages, 100% readiness), trend history, asset readiness table, and failure watchdog (`dev_ops_13_step_healthy == 0`).
   - Stage matrix dashboard: Domain filter and 2x3 per-asset grid showing live `L1`–`L4` step status and target roles.
 - **Connection to `Dev-Ops-13.5` & `Dev-Ops-14`:** Detailed OpenTelemetry architecture is maintained in `Dev-Ops-13.5`, while `Dev-Ops-13`'s `L1`–`L4` chains, drift signals, and stage `repair_action` definitions provide deterministic inputs for `Dev-Ops-14` (AIOps & RAG Remediation).
+
+## Tech Stack
+- **Evaluation & Automation:** Python 3 (`evaluator.py`), Bash check scripts, YAML domain specs, and Linux `systemd` timers (`jumpbox`).
+- **Observability & Telemetry:** Prometheus (`:9090`), `node_exporter` textfile collector (`:9100`), Grafana (`:3000`), and OpenTelemetry (OTel Operator, Cluster Gateway, OTLP/HTTP).
+- **GitOps & Kubernetes:** Kubernetes (`dops10-k8s-control-01`), ArgoCD (`ConfigMap` state sync), and GitHub (private-to-public repo mirroring).
+- **Identity & Edge:** Windows Server Active Directory (`LDAP :389`, `DNS :53`), Keycloak (OIDC/SAML), and NGINX ingress/load balancer with Let's Encrypt TLS.
+- **Backup & Storage:** Windows Server Backup (`WindowsImageBackup`), Proxmox VE (`.vma.zst` dumps), Linux RAID (`/srv/storage`), SMB/CIFS shares, and iDrive offsite replication.
+
+## What This Leads Into: Dev-Ops-13.5, Dev-Ops-14 & The Unified Platform Architecture
+**Dev-Ops-13** acts as the central readiness and dependency layer connecting the platform's observability, automation, and identity pillars into a single cohesive architecture:
+
+- **Observability & Telemetry (`Dev-Ops-13.5` OpenTelemetry):** **Dev-Ops-13** both validates the OpenTelemetry stack (`opentelemetry-operator`, foundation CRDs, `otel-cluster-gateway`, and `/v1/metrics` ingestion) as an `L1–L4` readiness domain and feeds unified readiness telemetry into the **Dev-Ops-13.5** OTel pipeline alongside Prometheus and Grafana—ensuring telemetry collection itself is provably healthy before downstream consumers rely on it.
+- **Deterministic Control Plane for `Dev-Ops-14` (AIOps & RAG Remediation):** Instead of feeding noisy raw alerts to an LLM, **Dev-Ops-13** supplies structured `L1–L4` dependency chains, exact failure/drift states (`PASS`, `DRIFT`, `FAILED`, `SKIP`), and stage-level `repair_action` specs so **Dev-Ops-14** can isolate root causes, propose safe remediation, and rely on `evaluator.py` for closed-loop post-fix verification (`RECOVERABLE = 1`).
+- **Identity & SSO (`Dev-Ops-15`) as the Cohesive Foundation:** Across every layer of the platform—from Active Directory (`LDAP`/`DNS`) and Keycloak (`OIDC`/`SAML`) to GitOps (`ArgoCD`), CI/CD (`Jenkins`), Observability (`Grafana`), and future **Dev-Ops-14** remediation workflows—centralized identity underpins authentication, role-based access control, and auditability so recovery actions and platform access remain unified and zero-trust end to end.
