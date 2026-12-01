@@ -1,148 +1,56 @@
 # Dev-Ops-13: Platform Resilience & Recovery Orchestration Platform
 
-```text
-+-------------------+     SSH (BatchMode=yes)     +-------------------------------------------+
-|      control-plane      | --------------------------> | L1 Source       (192.0.2.10)           |
-|  (evaluator.py)   | --------------------------> | L2 Replication  (192.0.2.20)           |
-+-------------------+ --------------------------> | L3 Archive      (192.0.2.30)           |
-         |                                        | L4 Offsite Sync (192.0.2.30 / CloudOffsite)  |
-         |                                        +-------------------------------------------+
-         |
-         +---> Atomic SCP (.prom) ---> node_exporter (192.0.2.20:9100) ---> Prometheus (:9090) ---> Grafana (grafana.example.local:3000)
-         |
-         +---> Multi-Doc YAML -------> Git Repository -----------------------> ArgoCD (192.0.2.40 / recovery-readiness-dev-ops-08)
-```
+    +-----------------------------------+     L1-L4 Checks & Probes     +---------------------------------------+
+    |        Orchestration Host         | ------------------------------> | Data, Governance, Identity & Weather  |
+    | (evaluator.py, 15m systemd timer) |                                 | (Source, Replication, Archive, K8s,  |
+    +-----------------------------------+                                 |  Compute & Public Edge Tiers)         |
+             |                                                             +---------------------------------------+
+             +---> Local JSON evaluation output (excluded from public repo)
+             +---> Stage ConfigMaps (gitops/readiness/<domain>-stages.yaml) ---> ArgoCD (recovery-readiness-dev-ops-08)
+             +---> Prometheus textfile push (node_exporter) ---> Prometheus ---> Grafana
+             +---> OTLP metrics export (OTel Collector endpoint)
 
 ## Overview
 
-Dev-Ops-13 integrates existing data-protection, Kubernetes, application, cloud, and governed GitOps capabilities into a cohesive platform resilience and recovery architecture.
+`Dev-Ops-13` checks whether infrastructure can actually recover, not just whether a service looks alive. Every 15 minutes via a `systemd` timer, `recovery-engine/evaluator.py` evaluates four ordered dependency stages (`L1` through `L4`) for each monitored asset. If an upstream stage drifts or fails, downstream stages are marked `SKIP` so a broken foundation isn't hidden by a healthy-looking step downstream.
 
-The project is not intended to create another backup platform. Instead, it establishes recovery responsibilities across data, infrastructure, configuration, and application layers and provides a framework for validating restoration to a known-good operational state without installing agents on target hosts.
+### Scope & Repo Rules
+- **What belongs in `Dev-Ops-13`:** Multi-domain `L1`–`L4` checks (`evaluator.py`), domain YAML specs and check scripts, `gitops/readiness/*-stages.yaml` ConfigMaps, Grafana readiness and stage dashboards, and the 15-minute `systemd` timer.
+- **Kept in `Dev-Ops-13.5` docs:** OpenTelemetry Operator, Foundation CRDs, and Collector Gateway internals have their own documentation under `Dev-Ops-13.5` (the telemetry pipeline is also watched here as a readiness domain).
+- **Private vs. `-Public` mirror:** Changes are authored in the private source-of-truth repo and mirrored to this sanitized public repo with `recovery-engine/results/*` and `docs/operations/*` excluded.
 
-## Portfolio Relationship
+## Footprint & Hosts
+- **Scale:** 5 resilience domains (`dev-ops-08-data`, `dev-ops-12-configuration`, `dev-ops-13-5-observability`, `dev-ops-15-identity`, `weather-platform`), 6 assets (`windowsimagebackup`, `proxmox`, `gitops_governance`, `otel_pipeline`, `enterprise_sso`, `weather_service`), and 24 `L1`–`L4` gates.
+- **Orchestration & Edge Host:** Runs `evaluator.py` on a 15-minute `systemd` timer, syncs GitOps manifests, and fronts application traffic via reverse proxy.
+- **Kubernetes Control Plane:** Hosts ArgoCD, Keycloak, and the OpenTelemetry stack.
+- **Metrics & Replication Target:** Collects Prometheus textfile gauges, stores time-series metrics, and receives replicated backup artifacts.
+- **Backup & Archive Tier:** Stages primary backups/dumps, maintains local archive storage, and runs offsite sync.
+- **Application & Edge Tier:** Runs multi-node application workloads behind a public TLS edge endpoint.
 
-Dev-Ops-13 builds upon capabilities established by previous portfolio projects:
+## Monitored Domains (5 Domains, 6 Assets, 24 L1-L4 Stages)
+- **`dev-ops-08-data` (`windowsimagebackup`, `proxmox`):** Validates primary backup freshness (`<= 336.0h` for image backups and `<= 192.0h` for VM dumps on the source host), replication tier storage, local archive storage, and offsite sync service health.
+- **`dev-ops-12-configuration` (`gitops_governance`):** Validates local Git `HEAD`, `origin/HEAD` parity on GitHub, ArgoCD control-plane health, and application sync/health across tracked GitOps apps.
+- **`dev-ops-13-5-observability` (`otel_pipeline`):** Monitors OpenTelemetry Operator readiness, foundation resources and instrumentation configuration, collector gateway readiness, and OTLP HTTP ingestion health.
+- **`dev-ops-15-identity` (`enterprise_sso`):** Validates directory service availability (LDAP/DNS and replica reachability), identity broker realm health, OIDC/SAML metadata endpoints, and federated service provider responses.
+- **`weather-platform` (`weather_service`):** Validates primary and secondary compute nodes, reverse-proxy upstream load balancing, and public TLS edge reachability.
 
-- **Dev-Ops-08** provides data resilience, backup, replication, archive, and recovery capabilities (`windowsimagebackup` and `proxmox` chains).
-- **Dev-Ops-10.5** provides the Weather/Azure application platform and its hybrid application dependencies.
-- **Dev-Ops-12** provides governed GitOps, ArgoCD, Kubernetes desired-state management, RBAC, PKI/TLS (`certs.prom`), and network governance.
+## Recovery Gating, Dashboards & Roadmap
+- **Strict `L1 -> L2 -> L3 -> L4` Gating:** States are `PASS`, `DRIFT`, `FAILED`, and `UNKNOWN`. Upstream failures or drift mark downstream stages `SKIP` and shift asset readiness from `RECOVERABLE` (`1`) to `DEGRADED / AT RISK` (`0`).
+- **Dual Grafana Dashboards:**
+  - Executive readiness dashboard: Top-level KPIs (5 domains, 6 assets, 24 stages, 100% readiness), trend history, asset readiness table, and failure watchdog (`dev_ops_13_step_healthy == 0`).
+  - Stage matrix dashboard: Domain filter and 2x3 per-asset grid showing live `L1`–`L4` step status and target roles.
+- **Connection to `Dev-Ops-13.5` & `Dev-Ops-14`:** Detailed OpenTelemetry architecture is maintained in `Dev-Ops-13.5`, while `Dev-Ops-13`'s `L1`–`L4` chains, drift signals, and stage `repair_action` definitions provide deterministic inputs for `Dev-Ops-14` (AIOps & RAG Remediation).
 
-Dev-Ops-13 integrates these existing capabilities rather than rebuilding them.
+## Monitored Domains (5 Domains, 6 Assets, 24 L1-L4 Stages)
+- **`dev-ops-08-data` (`windowsimagebackup`, `proxmox`):** Validates primary backup freshness (`<= 336.0h` for image backups and `<= 192.0h` for VM dumps on the source host), replication tier storage, local archive storage, and offsite sync service health.
+- **`dev-ops-12-configuration` (`gitops_governance`):** Validates local Git `HEAD`, `origin/HEAD` parity on GitHub, ArgoCD control-plane health, and application sync/health across tracked GitOps apps.
+- **`dev-ops-13-5-observability` (`otel_pipeline`):** Monitors OpenTelemetry Operator readiness, foundation resources and instrumentation configuration, collector gateway readiness, and OTLP HTTP ingestion health.
+- **`dev-ops-15-identity` (`enterprise_sso`):** Validates directory service availability (LDAP/DNS and replica reachability), identity broker realm health, OIDC/SAML metadata endpoints, and federated service provider responses.
+- **`weather-platform` (`weather_service`):** Validates primary and secondary compute nodes, reverse-proxy upstream load balancing, and public TLS edge reachability.
 
-## Project Origin
-
-Previous portfolio projects established individual resilience capabilities across data protection, Kubernetes, application delivery, and configuration governance.
-
-Dev-Ops-13 was created to connect these capabilities into a unified recovery architecture capable of determining recovery ownership, coordinating restoration activities, reconciling desired configuration, validating application health, and proving that the platform has returned to an operationally known-good state.
-
-## Objectives
-
-- Document the existing recovery capabilities inherited from previous portfolio projects.
-- Define ownership boundaries for data, infrastructure, configuration, and application recovery.
-- Establish a measurable known-good operational state (`RECOVERABLE` vs. `DEGRADED / AT RISK`).
-- Integrate GitOps reconciliation into the broader recovery architecture via ArgoCD stage-level `ConfigMap` trees.
-- Detect and recover from controlled configuration drift.
-- Validate Kubernetes platform readiness following recovery.
-- Validate application health and functionality following recovery.
-- Coordinate data restoration and configuration reconciliation without duplicating existing platforms.
-- Develop repeatable recovery validation procedures and runbooks.
-- Produce sanitized technical evidence suitable for portfolio documentation.
-
-## Environment
-
-Dev-Ops-13 operates within a self-managed hybrid Platform Engineering environment orchestrated from `control-plane`:
-
-- **Control Plane (`control-plane`):** Executes `recovery-engine/evaluator.py` using passwordless SSH (`BatchMode=yes`).
-- **Source Staging (`192.0.2.10`):** Windows host staging `WindowsImageBackup` (`F:\BackupReplication`) and Proxmox dumps (`Drive A (10)`).
-- **Storage & Observability (`192.0.2.20`):** Replicated storage (`/srv/storage`), `node_exporter` textfile collector (`/var/lib/node_exporter/textfile/dev_ops_13_readiness.prom`), and Prometheus (`http://192.0.2.20:9090`).
-- **Archive & Offsite (`192.0.2.30`):** Windows archive host (`F:\Archive`) running `offsite-sync-svc` for offsite cloud replication.
-- **GitOps Cluster (`192.0.2.40`):** Kubernetes cluster running ArgoCD (`argocd` namespace, application `recovery-readiness-dev-ops-08`).
-- **Visualization (`http://grafana.example.local:3000`):** Grafana dashboard `Dev-Ops-13: Platform Resilience & Recovery Readiness` (`uid: dev-ops-13-readiness`).
-
-## Technology Stack
-
-- **Orchestration & Probing:** Python 3 (`recovery-engine/evaluator.py`, `checks/`), OpenSSH (`BatchMode=yes`)
-- **Configuration & Policy:** Declarative YAML (`domains/dev-ops-08.yaml`)
-- **GitOps & Control Plane:** Kubernetes (`192.0.2.40`), ArgoCD (`recovery-readiness-dev-ops-08`)
-- **Observability & Metrics:** Prometheus (`192.0.2.20:9090`), `node_exporter` textfile collector, Grafana (`grafana.example.local:3000`)
-- **Platforms & Storage:** Linux (Ubuntu/Debian), Windows Server/Workstation, Proxmox VE, Microsoft Azure, CloudOffsite
-
-## Architecture
-
-The guiding architecture principle is:
-
-> Dev-Ops-13 integrates existing working platforms rather than unnecessarily rebuilding them.
-
-`evaluator.py` evaluates each domain's `L1`-`L4` recovery dependencies, emits structured JSON (`results/dev-ops-08.json`), generates multi-document Kubernetes `ConfigMap` manifests (`gitops/readiness/dev-ops-08-stages.yaml`) so ArgoCD renders a live resource tree per stage, and atomically pushes Prometheus textfile gauges (`dev_ops_13_asset_recoverable` and `dev_ops_13_step_healthy`) to `192.0.2.20`.
-
-## Implementation
-
-Current phase:
-
-**Phase 2 - Live Recovery Engine, GitOps Tree & Observability Integration (`Dev-Ops-08` Active)**
-
-- [ ] Integrate `Dev-Ops-12` (Identity / RBAC / PKI-TLS certificate readiness)
-- [ ] Integrate `Dev-Ops-10.5` (Weather / Azure hybrid application readiness)
-- [ ] Automated `systemd` timer scheduling & Grafana alerting rules
-
-## Recovery Architecture
-
-Recovery responsibilities are separated into discrete, verifiable tiers (`L1`-`L4`):
-
-- **L1 (`source`):** Primary backup artifact existence and freshness within SLA (`<= 192.0h`).
-- **L2 (`replication`):**
-On-premises secondary storage replication verification (`/srv/storage`).
-- **L3 (`archive`):** Local archive tier verification (`F:\Archive`).
-- **L4 (`offsite`):** Offsite cloud replication daemon verification (`offsite-sync-svc=running`).
-
-## Known-Good State Model
-
-Recovery is not considered successful solely because a backup exists, Kubernetes is running, or GitOps reports synchronized configuration.
-
-An asset evaluates to `RECOVERABLE` (`1`) only when every tier (`L1` through `L4`) passes all freshness, artifact-matching, and service-health checks. Any single stage failure transitions the asset to `DEGRADED / AT RISK` (`0`).
-
-## Validation
-
-Live validation on `dev-ops-08-data` confirms end-to-end readiness across both tracked chains:
-
-- **`windowsimagebackup`:** `RECOVERABLE` (`l1_source` on `10`, `l2_replication` on `20`, `l3_archive` on `30`, `l4_offsite` via `CloudOffsite` all `PASS`; backup age `156.1h / 192.0h`).
-- **`proxmox`:**
-`RECOVERABLE` (`l1_source` on `10`, `l2_replication` on `20`, `l3_archive` on `30`, `l4_offsite` via `CloudOffsite` all `PASS`; backup age `159.1h / 192.0h`).
-
-## Screenshots
-
-Live operational Grafana dashboard (`dev-ops-13-readiness`) and ArgoCD resource tree (`recovery-readiness-dev-ops-08`) validated in `docs/operations/`.
-
-## Documentation & Logs
-
-- `docs/architecture.md` — Detailed system architecture and data flows
-- `docs/build-log.md`- `docs/build-log.md` — Chronological engineering build log
-- `docs/decisions.md` — Architectural Decision Records (ADRs)
-- `docs/recovery-signal-catalog.md` — Metric and probe signal definitions
-- `docs/lessons-learned.md` — Operational lessons learned
-
-## Key Outcomes
-
-- Zero-agent recovery verification across hybrid Windows and Linux infrastructure.
-- Unified view of backup freshness, replication integrity, and offsite service health in Prometheus/Grafana and ArgoCD.
-- Eliminated manual SSH checks across 3 storage/backup tiers (`10`, `20`, `30`) in favor of declarative YAML policies.
-
-## Future Enhancements
-
-- Integrate `Dev-Ops-12` PKI/TLS (`certs.prom`) and identity/RBAC readiness checks.
-- Integrate `Dev-Ops-10.5` Weather/Azure application health probes.
-- Add `systemd` timer automation on `control-plane` with auto-commit to GitOps manifests on state transitions.
-- Configure Grafana alert rules on `dev_ops_13_asset_recoverable == 0`.
-
-## Example Automation
-
-Run the live evaluation engine and push updated metrics:
-
-    cd ~/dev-ops-13-platform-resilience-recovery-orchestration-platform/recovery-engine
-    python3 evaluator.py
-
----
-
-## Public Portfolio Sanitization Notice
-
-> **Note:** This repository is a **sanitized public mirror** of an active internal Platform Engineering deployment. To preserve operational security while demonstrating real-world architecture, code, and GitOps patterns, all internal IP addresses (replaced with RFC 5737 `192.0.2.0/24` documentation addresses), internal hostnames, local filesystem paths, usernames, and live runtime artifacts have been scrubbed or anonymized.
+## Recovery Gating, Dashboards & Roadmap
+- **Strict `L1 -> L2 -> L3 -> L4` Gating:** States are `PASS`, `DRIFT`, `FAILED`, and `UNKNOWN`. Upstream failures or drift mark downstream stages `SKIP` and shift asset readiness from `RECOVERABLE` (`1`) to `DEGRADED / AT RISK` (`0`).
+- **Dual Grafana Dashboards:**
+  - Executive readiness dashboard: Top-level KPIs (5 domains, 6 assets, 24 stages, 100% readiness), trend history, asset readiness table, and failure watchdog (`dev_ops_13_step_healthy == 0`).
+  - Stage matrix dashboard: Domain filter and 2x3 per-asset grid showing live `L1`–`L4` step status and target roles.
+- **Connection to `Dev-Ops-13.5` & `Dev-Ops-14`:** Detailed OpenTelemetry architecture is maintained in `Dev-Ops-13.5`, while `Dev-Ops-13`'s `L1`–`L4` chains, drift signals, and stage `repair_action` definitions provide deterministic inputs for `Dev-Ops-14` (AIOps & RAG Remediation).
