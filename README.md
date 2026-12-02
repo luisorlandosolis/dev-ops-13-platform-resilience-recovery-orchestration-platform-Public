@@ -5,13 +5,13 @@
 
     +-----------------------------------+     L1-L4 Checks & Probes     +---------------------------------------+
     |             jumpbox               | ------------------------------> | Data, Governance, Identity & Weather  |
-    | (evaluator.py, 15m systemd timer) |                                 | (192.168.1.157 / .148 / .138 / .188,  |
-    +-----------------------------------+                                 |  10.100.0.12 / .20 / duckdns)         |
+    | (evaluator.py, 15m systemd timer) |                                 | (<backup-host> / <metrics-host> / <archive-host> / <k8s-control-plane>,  |
+    +-----------------------------------+                                 |  <node-1> / <node-2> / <edge-endpoint>)         |
              |                                                             +---------------------------------------+
              +---> JSON snapshots (results/<domain>.json — private repo only)
              +---> Stage ConfigMaps (gitops/readiness/<domain>-stages.yaml) ---> ArgoCD (recovery-readiness-dev-ops-08)
-             +---> Prometheus textfile push (192.168.1.148:9100) ---> Prometheus (:9090) ---> Grafana (:3000)
-             +---> OTLP metrics (otel.lab.local -> 192.168.1.188/v1/metrics)
+             +---> Prometheus textfile push (<metrics-host>:9100) ---> Prometheus (:9090) ---> Grafana (:3000)
+             +---> OTLP metrics (<otel-endpoint> -> <k8s-control-plane>/v1/metrics)
 
 ![Dev-Ops-13 Architecture](screenshots/devops13_Diagram.jpg)
 
@@ -30,18 +30,18 @@
 ## Footprint & Hosts
 - **Scale:** 5 domains (`dev-ops-08-data`, `dev-ops-12-configuration`, `dev-ops-13-5-observability`, `dev-ops-15-identity`, `weather-platform`), 6 assets (`windowsimagebackup`, `proxmox`, `gitops_governance`, `otel_pipeline`, `enterprise_sso`, `weather_service`), and 24 `L1`–`L4` checks.
 - **`jumpbox`:** Runs `evaluator.py` every 15 minutes via `systemd`, handles GitOps updates, and runs NGINX ingress (`weather_cluster`).
-- **`dops10-k8s-control-01` (`192.168.1.188`):** Kubernetes control plane hosting ArgoCD, Keycloak, and the OpenTelemetry stack.
-- **`192.168.1.148`:** Runs Prometheus (`:9090`), `node_exporter` textfile collection (`/var/lib/node_exporter/textfile/dev_ops_13_readiness.prom`), and backup replication storage (`/srv/storage`).
-- **`192.168.1.157` & `192.168.1.138`:** Windows hosts managing `F:\BackupReplication` / Proxmox dumps (`157`) and `F:\Archive` / `iDrive` offsite sync (`138`).
-- **`10.100.0.12`, `10.100.0.20`, & `solisvpn.duckdns.org`:** Weather app compute nodes and public edge endpoint.
+- **`<k8s-control-plane>`:** Kubernetes control plane hosting ArgoCD, Keycloak, and the OpenTelemetry stack.
+- **`<metrics-host>`:** Runs Prometheus (`:9090`), `node_exporter` textfile collection (`/var/lib/node_exporter/textfile/dev_ops_13_readiness.prom`), and backup replication storage (`/srv/storage`).
+- **`<backup-host>` & `<archive-host>`:** Windows hosts managing `F:\BackupReplication` / Proxmox dumps (`157`) and `F:\Archive` / `iDrive` offsite sync (`138`).
+- **`<compute-node-1>`, `<compute-node-2>`, & `<public-edge-endpoint>`:** Weather app compute nodes and public edge endpoint.
 
 ## Monitored Domains (5 Domains, 6 Assets, 24 L1-L4 Stages)
-- **`dev-ops-08-data` (`windowsimagebackup`, `proxmox`):** Checks primary backup freshness (`<= 336.0h` for Windows image backups and `<= 192.0h` for Proxmox `.vma.zst` dumps on `192.168.1.157`), `/srv/storage` replication on `192.168.1.148`, `F:\Archive` on `192.168.1.138`, and `iDrive` (`idriveservice`) offsite sync on `192.168.1.138`.
-- **`dev-ops-12-configuration` (`gitops_governance`):** Checks local Git `HEAD` on `jumpbox`, `origin/HEAD` parity on GitHub, `argocd` controller health on `192.168.1.188`, and all 8 ArgoCD applications (`Healthy` and `Synced`).
+- **`dev-ops-08-data` (`windowsimagebackup`, `proxmox`):** Checks primary backup freshness (`<= 336.0h` for Windows image backups and `<= 192.0h` for Proxmox `.vma.zst` dumps on `<backup-host>`), `/srv/storage` replication on `<metrics-host>`, `F:\Archive` on `<archive-host>`, and `iDrive` (`idriveservice`) offsite sync on `<archive-host>`.
+- **`dev-ops-12-configuration` (`gitops_governance`):** Checks local Git `HEAD` on `jumpbox`, `origin/HEAD` parity on GitHub, `argocd` controller health on `<k8s-control-plane>`, and all 8 ArgoCD applications (`Healthy` and `Synced`).
   ![ArgoCD Recovery Readiness Tree](screenshots/argocd-recovery-readiness-tree.png)
-- **`dev-ops-13-5-observability` (`otel_pipeline`):** Monitors `opentelemetry-operator` (`1/1`), `default-instrumentation` and foundation resources in `observability`, `otel-cluster-gateway` (`1/1`), and OTLP HTTP ingestion (`http://192.168.1.188/v1/metrics` with `Host: otel.lab.local`).
-- **`dev-ops-15-identity` (`enterprise_sso`):** Checks Active Directory LDAP (`:389`) and DNS (`:53`) on `192.168.1.138` (plus replica `192.168.1.157:389`), Keycloak realm health (`http://192.168.1.188/realms/master`), OIDC/SAML metadata descriptors, and SSO service providers (`argocd.solis.local` and `jenkins-lab.solis.local`).
-- **`weather-platform` (`weather_service`):** Checks primary (`10.100.0.12`) and secondary (`10.100.0.20`) compute nodes, `weather_cluster` NGINX load balancing on `jumpbox`, and public TLS edge reachability (`https://solisvpn.duckdns.org/`).
+- **`dev-ops-13-5-observability` (`otel_pipeline`):** Monitors `opentelemetry-operator` (`1/1`), `default-instrumentation` and foundation resources in `observability`, `otel-cluster-gateway` (`1/1`), and OTLP HTTP ingestion (`http://<otel-endpoint>/v1/metrics` with `Host: <otel-endpoint>`).
+- **`dev-ops-15-identity` (`enterprise_sso`):** Checks Active Directory LDAP (`:389`) and DNS (`:53`) on `<archive-host>` (plus replica `<backup-host>:389`), Keycloak realm health (`http://<k8s-control-plane>/realms/master`), OIDC/SAML metadata descriptors, and SSO service providers (`<argocd-endpoint>` and `<ci-endpoint>`).
+- **`weather-platform` (`weather_service`):** Checks primary (`<compute-node-1>`) and secondary (`<compute-node-2>`) compute nodes, `weather_cluster` NGINX load balancing on `jumpbox`, and public TLS edge reachability (`https://<public-edge-endpoint>/`).
 
 ## Recovery Gating, Dashboards & Roadmap
 ![Grafana L1-L4 Readiness Matrix](screenshots/Grafana.png)
@@ -55,7 +55,7 @@
 ## Tech Stack
 - **Evaluation & Automation:** Python 3 (`evaluator.py`), Bash check scripts, YAML domain specs, and Linux `systemd` timers (`jumpbox`).
 - **Observability & Telemetry:** Prometheus (`:9090`), `node_exporter` textfile collector (`:9100`), Grafana (`:3000`), and OpenTelemetry (OTel Operator, Cluster Gateway, OTLP/HTTP).
-- **GitOps & Kubernetes:** Kubernetes (`dops10-k8s-control-01`), ArgoCD (`ConfigMap` state sync), and GitHub (private-to-public repo mirroring).
+- **GitOps & Kubernetes:** Kubernetes (`<k8s-control-plane>`), ArgoCD (`ConfigMap` state sync), and GitHub (private-to-public repo mirroring).
 - **Identity & Edge:** Windows Server Active Directory (`LDAP :389`, `DNS :53`), Keycloak (OIDC/SAML), and NGINX ingress/load balancer with Let's Encrypt TLS.
 - **Backup & Storage:** Windows Server Backup (`WindowsImageBackup`), Proxmox VE (`.vma.zst` dumps), Linux RAID (`/srv/storage`), SMB/CIFS shares, and iDrive offsite replication.
 
